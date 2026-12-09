@@ -6,10 +6,12 @@ import { clearAll, clearSlide } from "../components/output/clear"
 import { outputs, paintCache, serverData } from "../stores"
 import { draw, drawSettings, drawTool } from "./../stores"
 
-let justCleared: NodeJS.Timeout | null = null
+export const CONTROLLER_PAINT_COLORS = ["#ff0000", "#00ff00", "#0000ff"]
+export const CONTROLLER_PAINT_SIZES = [10, 30, 60]
 
-const PAINT_COLORS = new Set(["#ffffff", "#ff0000", "#ffff00"])
-const PAINT_SIZES = new Set([5, 10, 20])
+let justCleared: NodeJS.Timeout | null = null
+const PAINT_COLORS = new Set(CONTROLLER_PAINT_COLORS)
+const PAINT_SIZES = new Set(CONTROLLER_PAINT_SIZES)
 
 const controllerStraightStrokes = new Map<string, {
     start: { x: number; y: number }
@@ -113,10 +115,7 @@ export const receiveCONTROLLER = {
                 const dx = Math.abs(data.offset.x - stroke.start.x)
                 const dy = Math.abs(data.offset.y - stroke.start.y)
 
-                if (!stroke.axis && Math.max(dx, dy) >= 2) {
-                    stroke.axis = dx >= dy ? "x" : "y"
-                }
-
+                if (!stroke.axis && Math.max(dx, dy) >= 2) stroke.axis = dx >= dy ? "x" : "y"
                 if (stroke.axis === "x") data.offset.y = stroke.start.y
                 else if (stroke.axis === "y") data.offset.x = stroke.start.x
             }
@@ -138,7 +137,7 @@ export const receiveCONTROLLER = {
     GET_PAINT_SETTINGS: ({ id }: any) => {
         return { id, channel: "PAINT_SETTINGS", data: getControllerPaintSettings(), send: true }
     },
-    PAINT_SETTINGS: ({ data, id }: any) => {
+    PAINT_SETTINGS: ({ data }: any) => {
         updatePaintSettings(data)
         return { channel: "PAINT_SETTINGS", data: getControllerPaintSettings(), send: true }
     }
