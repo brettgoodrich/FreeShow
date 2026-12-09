@@ -42,9 +42,7 @@ function updatePaintSettings(update: any) {
 
         switch (update.key) {
             case "color":
-                if (typeof update.value === "string" && PAINT_COLORS.has(update.value.toLowerCase())) {
-                    all.paint.color = update.value.toLowerCase()
-                }
+                if (typeof update.value === "string" && PAINT_COLORS.has(update.value.toLowerCase())) all.paint.color = update.value.toLowerCase()
                 break
             case "size":
                 if (typeof update.value === "number" && PAINT_SIZES.has(update.value)) all.paint.size = update.value
@@ -81,7 +79,6 @@ export const receiveCONTROLLER = {
         }
 
         if (data?.id && actions[data.id]) actions[data.id]()
-
         if (data?.id !== "clear" && justCleared) {
             clearTimeout(justCleared)
             justCleared = null
