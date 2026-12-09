@@ -1,4 +1,5 @@
 import { get } from "svelte/store"
+import { CONTROLLER } from "../../types/Channels"
 import { OUTPUT, REMOTE, STAGE } from "../../types/Channels"
 import { AudioPlayer } from "../audio/audioPlayer"
 import { midiInListen } from "../components/actions/midi"
@@ -70,6 +71,19 @@ import { driveConnect } from "./drive"
 import { convertBackgrounds, getFilteredAudioChannels } from "./remoteTalk"
 import { send } from "./request"
 import { arrayToObject, eachConnection, filterObjectArray, sendData, timedout } from "./sendData"
+
+function sendControllerPaintSettings(data: any) {
+    const paint = data?.paint || {}
+    window.api.send(CONTROLLER, {
+        channel: "PAINT_SETTINGS",
+        data: {
+            color: typeof paint.color === "string" ? paint.color : "#ffffff",
+            size: typeof paint.size === "number" && Number.isFinite(paint.size) ? paint.size : 10,
+            straight: paint.straight === true,
+            link_to_slide: paint.link_to_slide === true
+        }
+    })
+}
 
 export function storeSubscriber() {
     shows.subscribe(async (data) => {
@@ -148,9 +162,6 @@ export function storeSubscriber() {
 
             return a
         })
-        // Object.keys(get(cachedShowsData)).forEach(id => {
-        //     if (get(showsCache)[id]?.settings?.template === id) // set false
-        // });
     })
     templateCategories.subscribe(async (data) => {
         if (await hasNewerUpdate("LISTENER_TEMPLATE_CATEGORIES", 50)) return
@@ -191,28 +202,19 @@ export function storeSubscriber() {
     })
 
     outputs.subscribe(async (data) => {
-        // wait in case multiple slide layers get activated right after each other - to reduce the amount of updates
         if (await hasNewerUpdate("LISTENER_OUTPUTS", 1)) return
-        // having more is probably better, but breaks some things including slide timeline updates
-        // if (await hasNewerUpdate("LISTENER_OUTPUTS", 15)) return
 
         send(OUTPUT, ["OUTPUTS"], data)
-        // used for stage mirror data
         send(OUTPUT, ["ALL_OUTPUTS"], data)
         send(REMOTE, ["AUDIO_ROUTING"], getFilteredAudioChannels())
         updateSyncedOutputs()
 
-        // let it update properly
         setTimeout(() => {
             sendData(REMOTE, { channel: "OUT" })
             sendData(REMOTE, { channel: "OUT_DATA" })
         })
 
-        // STAGE
         sendData(STAGE, { channel: "OUT" })
-        // sendData(STAGE, { channel: "SLIDES" }, true)
-        // send(STAGE, ["OUTPUTS"], data)
-        // sendBackgroundToStage(a)
     })
     syncedOutputs.subscribe((data) => {
         send(OUTPUT, ["SYNCED_OUTPUTS"], data)
@@ -228,7 +230,6 @@ export function storeSubscriber() {
 
         send(OUTPUT, ["STAGE"], data)
 
-        // STAGE
         data = arrayToObject(filterObjectArray(data, ["disabled", "name", "settings", "items"]).filter((a: any) => a.disabled === false))
         timedout(STAGE, { channel: "LAYOUT", data }, () =>
             eachConnection(STAGE, "LAYOUT", (connection) => {
@@ -244,8 +245,6 @@ export function storeSubscriber() {
     })
 
     draw.subscribe((data) => {
-        // if (await hasNewerUpdate("LISTENER_DRAW")) return
-
         const activeOutputIds = getAllActiveOutputIds()
         getAllNormalOutputs().forEach(({ id }) => {
             if (activeOutputIds.includes(id)) send(OUTPUT, ["DRAW"], { id, data })
@@ -253,7 +252,6 @@ export function storeSubscriber() {
         })
     })
     drawTool.subscribe((data) => {
-        // WIP changing tool while output is not active, will not update tool in output if set to active before changing tool again
         const activeOutputIds = getAllActiveOutputIds()
         getAllNormalOutputs().forEach(({ id }) => {
             if (activeOutputIds.includes(id)) send(OUTPUT, ["DRAW_TOOL"], { id, data })
@@ -269,13 +267,14 @@ export function storeSubscriber() {
                 send(OUTPUT, ["DRAW"], { id, data: null })
             }
         })
+
+        sendControllerPaintSettings(data)
     })
 
     transitionData.subscribe((data) => {
         send(OUTPUT, ["TRANSITION"], data)
     })
 
-    // used by stage output
     media.subscribe((data) => {
         send(OUTPUT, ["MEDIA"], data)
     })
@@ -301,34 +300,22 @@ export function storeSubscriber() {
 
     timers.subscribe((data) => {
         send(OUTPUT, ["TIMERS"], data)
-
-        // STAGE
         send(STAGE, ["TIMERS"], data)
-
-        // REMOTE
         send(REMOTE, ["TIMERS"], data)
     })
     activeTimers.subscribe((data) => {
         send(OUTPUT, ["ACTIVE_TIMERS"], data)
-
-        // REMOTE
         send(REMOTE, ["ACTIVE_TIMERS"], data)
     })
     variables.subscribe((data) => {
         send(OUTPUT, ["VARIABLES"], data)
-
-        // STAGE
         send(STAGE, ["VARIABLES"], data)
-
-        // REMOTE
         send(REMOTE, ["VARIABLES"], data)
     })
     variableTags.subscribe((data) => {
-        // REMOTE
         send(REMOTE, ["VARIABLE_TAGS"], data)
     })
     timerTags.subscribe((data) => {
-        // REMOTE
         send(REMOTE, ["TIMER_TAGS"], data)
     })
 
@@ -366,15 +353,11 @@ export function storeSubscriber() {
 
     timeFormat.subscribe((a) => {
         send(OUTPUT, ["TIME_FORMAT"], a)
-
-        // STAGE
         send(STAGE, ["DATA"], { timeFormat: a })
     })
 
     projects.subscribe((a) => {
         sendData(REMOTE, { channel: "PROJECTS" }, true)
-
-        // dynamic values
         send(OUTPUT, ["PROJECTS"], a)
     })
     folders.subscribe((data) => {
@@ -382,12 +365,9 @@ export function storeSubscriber() {
     })
     activeProject.subscribe((a) => {
         send(REMOTE, ["PROJECT"], a)
-
-        // dynamic values
         send(OUTPUT, ["ACTIVE_PROJECT"], a)
     })
 
-    // dynamic values
     playingAudio.subscribe(() => {
         send(OUTPUT, ["PLAYING_AUDIO"], AudioPlayer.getAllPlaying())
     })
@@ -402,21 +382,15 @@ export function storeSubscriber() {
         send(OUTPUT, ["LIVE_PREPARE"], a)
     })
 
-    //
-
     actions.subscribe((data) => {
         midiInListen()
         hidInListen()
-
-        // REMOTE
         send(REMOTE, ["ACTIONS"], data)
     })
     actionTags.subscribe((data) => {
-        // REMOTE
         send(REMOTE, ["ACTION_TAGS"], data)
     })
     runningActions.subscribe((data) => {
-        // REMOTE
         send(REMOTE, ["RUNNING_ACTIONS"], data)
     })
 
@@ -439,7 +413,6 @@ export function storeSubscriber() {
         const type = data?.type || "show"
         if (type !== "show") return
 
-        // load new show on show change
         loadShows([data.id])
 
         const show = get(showsCache)[data.id]
@@ -451,7 +424,6 @@ export function storeSubscriber() {
     })
 
     groups.subscribe(() => {
-        // TODO: only update groups, not all the other values
         updateCachedShows(get(showsCache))
     })
 
@@ -466,44 +438,33 @@ export function storeSubscriber() {
 
 const initalOutputData = {
     LANGUAGE: "language",
-
     STYLES: "styles",
     TRANSITION: "transitionData",
     SHOWS: "showsCache",
     CATEGORIES: "categories",
-
     TEMPLATES: "templates",
     OVERLAYS: "overlays",
     EVENTS: "events",
     GROUPS: "groups",
-
     DRAW: { data: "draw" },
     DRAW_TOOL: { data: "drawTool" },
     DRAW_SETTINGS: "drawSettings",
-
     VISUALIZER_DATA: "visualizerData",
     MEDIA: "media",
     EFFECTS: "effects",
     TIMERS: "timers",
     VARIABLES: "variables",
     TIME_FORMAT: "timeFormat",
-
     SPECIAL: "special",
     SYNCED_OUTPUTS: "syncedOutputs",
-
     SLIDE_TIMELINE_SPEED_MULTIPLIER: "slideTimelineSpeedMultiplier",
-
     PLAYER_VIDEOS: "playerVideos",
     STAGE: "stageShows",
-
-    // for dynamic values
     PROJECTS: "projects",
     ACTIVE_PROJECT: "activeProject",
     SHOWS_DATA: "shows",
     CUSTOM_METADATA: "customMetadata",
     CUSTOM_CREDITS: "customMessageCredits",
-
-    // received by Output
     VOLUME: "volume"
 }
 
@@ -521,7 +482,6 @@ export function sendInitialOutputData() {
 
     setTimeout(() => {
         send(OUTPUT, ["OUTPUTS"], get(outputs))
-        // used for stage mirror data
         send(OUTPUT, ["ALL_OUTPUTS"], get(outputs))
     }, 100)
 }
