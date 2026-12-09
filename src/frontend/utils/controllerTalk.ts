@@ -7,13 +7,16 @@ import { outputs, paintCache, serverData } from "../stores"
 import { draw, drawSettings, drawTool } from "./../stores"
 
 let justCleared: NodeJS.Timeout | null = null
-let controllerStraightStart: { x: number; y: number } | null = null
-let controllerStraightAxis: "x" | "y" | null = null
 
 const PAINT_COLORS = new Set(["#ffffff", "#ff0000", "#ffff00"])
 const PAINT_SIZES = new Set([5, 10, 20])
 
-function getPaintSettings() {
+const controllerStraightStrokes = new Map<string, {
+    start: { x: number; y: number }
+    axis: "x" | "y" | null
+}>()
+
+export function getControllerPaintSettings() {
     ensureDrawSettings("paint")
     const paint = get(drawSettings).paint || {}
 
@@ -23,6 +26,10 @@ function getPaintSettings() {
         straight: paint.straight === true,
         link_to_slide: paint.link_to_slide === true
     }
+}
+
+function resetControllerStraightStroke(id: string) {
+    if (id) controllerStraightStrokes.delete(id)
 }
 
 function updatePaintSettings(update: any) {
@@ -42,10 +49,6 @@ function updatePaintSettings(update: any) {
                 break
             case "straight":
                 if (typeof update.value === "boolean") all.paint.straight = update.value
-                if (!update.value) {
-                    controllerStraightStart = null
-                    controllerStraightAxis = null
-                }
                 break
             case "link_to_slide":
                 if (typeof update.value === "boolean") all.paint.link_to_slide = update.value
@@ -85,8 +88,7 @@ export const receiveCONTROLLER = {
     FOCUS: ({ data, id }: any) => {
         if (!data?.offset) {
             draw.set(null)
-            controllerStraightStart = null
-            controllerStraightAxis = null
+            resetControllerStraightStroke(id || "")
             if (data?.tool !== undefined) drawTool.set(data.tool || "focus")
             return
         }
@@ -101,22 +103,25 @@ export const receiveCONTROLLER = {
         const settings = get(drawSettings)[tool]
 
         if (tool === "paint" && settings?.straight) {
-            if (!controllerStraightStart) {
-                controllerStraightStart = { x: data.offset.x, y: data.offset.y }
-            } else {
-                const dx = Math.abs(data.offset.x - controllerStraightStart.x)
-                const dy = Math.abs(data.offset.y - controllerStraightStart.y)
+            const strokeId = id || "single-controller"
+            let stroke = controllerStraightStrokes.get(strokeId)
 
-                if (!controllerStraightAxis && Math.max(dx, dy) >= 2) {
-                    controllerStraightAxis = dx >= dy ? "x" : "y"
+            if (!stroke) {
+                stroke = { start: { x: data.offset.x, y: data.offset.y }, axis: null }
+                controllerStraightStrokes.set(strokeId, stroke)
+            } else {
+                const dx = Math.abs(data.offset.x - stroke.start.x)
+                const dy = Math.abs(data.offset.y - stroke.start.y)
+
+                if (!stroke.axis && Math.max(dx, dy) >= 2) {
+                    stroke.axis = dx >= dy ? "x" : "y"
                 }
 
-                if (controllerStraightAxis === "x") data.offset.y = controllerStraightStart.y
-                else if (controllerStraightAxis === "y") data.offset.x = controllerStraightStart.x
+                if (stroke.axis === "x") data.offset.y = stroke.start.y
+                else if (stroke.axis === "y") data.offset.x = stroke.start.x
             }
         } else {
-            controllerStraightStart = null
-            controllerStraightAxis = null
+            resetControllerStraightStroke(id || "")
         }
 
         if (settings && (tool === "pointer" || tool === "focus")) {
@@ -131,22 +136,17 @@ export const receiveCONTROLLER = {
         return { channel: "GET_OUTPUT_ID", data: get(serverData)?.output_stream?.outputId || getFirstOutput()?.id }
     },
     GET_PAINT_SETTINGS: ({ id }: any) => {
-        return { id, channel: "PAINT_SETTINGS", data: getPaintSettings(), send: true }
+        return { id, channel: "PAINT_SETTINGS", data: getControllerPaintSettings(), send: true }
     },
     PAINT_SETTINGS: ({ data, id }: any) => {
         updatePaintSettings(data)
-        const state = getPaintSettings()
-
-        // Send the canonical state back to the requesting client. The Socket.IO IPC bridge
-        // also supports an omitted id to broadcast, but sendData cannot safely fan out here.
-        return { id, channel: "PAINT_SETTINGS", data: state, send: true }
+        return { channel: "PAINT_SETTINGS", data: getControllerPaintSettings(), send: true }
     }
 }
 
 function clearPainting() {
     paintCache.set([])
-    controllerStraightStart = null
-    controllerStraightAxis = null
+    controllerStraightStrokes.clear()
 
     drawSettings.update((a) => {
         if (!a.paint) a.paint = { color: "#ffffff", size: 10, threed: false, dots: false, hold: true }
